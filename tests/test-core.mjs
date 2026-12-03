@@ -3,9 +3,9 @@
 import ts from 'typescript';import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';import assert from 'node:assert/strict';
 mkdirSync('.test-runtime',{recursive:true});
 globalThis.__env={VITE_MOODLE_PROXY:'https://proxy.test'};
-const fix=t=>t.replace(/\(import\.meta as any\)\.env/g,'globalThis.__env').replace(/from '\.\/(types|settings|ics|doc|store|moodle|import|assistant|zip)'/g,"from './$1.mjs'").replace(/^import \{createContext,useContext\} from 'react';$/m,'const createContext=()=>null,useContext=()=>null;');
-for(const m of ['types','settings','ics','doc','store','moodle','import','assistant','zip'])writeFileSync(`.test-runtime/${m}.mjs`,ts.transpile(fix(readFileSync(`src/${m}.ts`,'utf8')),{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}));
-const D=await import('../.test-runtime/doc.mjs'),{Store}=await import('../.test-runtime/store.mjs'),I=await import('../.test-runtime/import.mjs'),S=await import('../.test-runtime/settings.mjs'),Z=await import('../.test-runtime/zip.mjs');
+const fix=t=>t.replace(/\(import\.meta as any\)\.env/g,'globalThis.__env').replace(/from '\.\/(types|settings|ics|doc|store|moodle|import|assistant|zip|prefs|study-mode)'/g,"from './$1.mjs'").replace(/^import \{createContext,useContext\} from 'react';$/m,'const createContext=()=>null,useContext=()=>null;');
+for(const m of ['types','settings','ics','doc','store','moodle','import','assistant','zip','prefs','study-mode'])writeFileSync(`.test-runtime/${m}.mjs`,ts.transpile(fix(readFileSync(`src/${m}.ts`,'utf8')),{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}));
+const D=await import('../.test-runtime/doc.mjs'),{Store}=await import('../.test-runtime/store.mjs'),I=await import('../.test-runtime/import.mjs'),S=await import('../.test-runtime/settings.mjs'),Z=await import('../.test-runtime/zip.mjs'),SM=await import('../.test-runtime/study-mode.mjs');
 
 // ---------- Documento ----------
 let doc=D.emptyDoc(S.DEFAULT_SETTINGS);
@@ -234,5 +234,22 @@ assert.equal(dupDst.doc.inbox.find(n=>n.id===d2.id)?.done,0);
 await dupDst.replace(d=>{dupStats2=D.mergeImport(d,dupPlan,true);return dupStats2.doc});
 assert.equal(dupStats2.createdInbox,0);
 assert.equal(dupDst.doc.inbox.length,2);
+
+// Modo estudio oculto por defecto para otros usuarios; activación por query ?estudio=1 o datos propios, y anulación con ?estudio=0.
+assert.deepEqual([SM.parseStudyQuery('?estudio=1'),SM.parseStudyQuery('?x=1&estudio=true')],['1','1']);
+assert.deepEqual([SM.parseStudyQuery('?estudio=0'),SM.parseStudyQuery('?estudio=false')],['0','0']);
+assert.deepEqual([SM.parseStudyQuery('?otra=1'),SM.parseStudyQuery('')],[null,null]);
+assert.equal(SM.stripStudyQuery('https://x.test/aula/?estudio=1&a=1#calendario'),'/aula/?a=1#calendario');
+assert.equal(SM.stripStudyQuery('https://x.test/aula/?estudio=1'),'/aula/');
+const baseDoc={inbox:[],files:[],settings:S.DEFAULT_SETTINGS};
+assert.equal(SM.isStudyModeEnabled(null,baseDoc),false,'por defecto queda oculto');
+assert.equal(SM.isStudyModeEnabled('1',baseDoc),true,'?estudio=1 activa las herramientas aunque el espacio esté vacío');
+const studyNote={id:'s1',subject:'OPTA',kind:'aviso',text:'Nota',confirmed:0,done:0,createdAt:''};
+const taggedFile={id:'f1',lesson:'l1',name:'s.pdf',type:'application/pdf',size:1,role:'solucion'};
+const customPomo={...S.DEFAULT_SETTINGS,pomodoroMinutes:40};
+assert.equal(SM.isStudyModeEnabled(null,{inbox:[studyNote],files:[],settings:S.DEFAULT_SETTINGS}),true);
+assert.equal(SM.isStudyModeEnabled(null,{inbox:[],files:[taggedFile],settings:S.DEFAULT_SETTINGS}),true);
+assert.equal(SM.isStudyModeEnabled(null,{inbox:[],files:[],settings:customPomo}),true);
+assert.equal(SM.isStudyModeEnabled('0',{inbox:[studyNote],files:[taggedFile],settings:customPomo}),false,'?estudio=0 oculta aunque haya datos de estudio');
 
 console.log('PASS núcleo: documento (clases, archivos, calendario, ajustes, bandeja, etiquetas), almacén en fila, subidas y borrados, importación del ZIP');

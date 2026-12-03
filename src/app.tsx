@@ -12,6 +12,7 @@ import {driveAdapter,hasToken,onTokenChange,signIn} from './drive';
 import {GOOGLE_CLIENT_ID} from './config';
 import {session} from './idb';
 import {readPref,writePref} from './prefs';
+import {consumeStudyQuery} from './study-mode';
 import Avatar from './avatar';
 
 type Mode='drive'|'demo';
@@ -48,7 +49,7 @@ export default function App(){
     }catch(e){setError((e as Error).message)}finally{setBusy(false);setStage(null);setReady(true)}
   }
   // Al volver: si la última vez entraste con Google y la sesión sigue viva (dura una hora), entras directo.
-  useEffect(()=>{const m=savedMode();if(m==='demo'||m==='drive'&&hasToken())open(m,false);else setReady(true)},[]);
+  useEffect(()=>{consumeStudyQuery();const m=savedMode();if(m==='demo'||m==='drive'&&hasToken())open(m,false);else setReady(true)},[]);
   useEffect(()=>onTokenChange(ok=>setExpired(!ok&&store?.adapter.kind==='drive')),[store]);
 
   async function signOut(){

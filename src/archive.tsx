@@ -9,6 +9,7 @@ import {entryBlob,type ImportPlan} from './import';
 import {mergeImport,saveLesson as newLesson} from './doc';
 import {kindOf,plural,type FileRole,type InboxKind,type InboxNote,type Item,type Lesson} from './types';
 import StudyPackModal from './study-pack';
+import {isStudyModeEnabled,readStudyPref,setStudyPref,type StudyPref} from './study-mode';
 import {DEFAULT_SETTINGS,makePlan,norm,type Settings} from './settings';
 import {PlanContext} from './plan';
 import SettingsView from './settings-view';
@@ -40,11 +41,14 @@ export default function Archive({initial,settings:initialSettings,onSignOut,star
   const [error,setError]=useState(''),[filter,setFilter]=useState(''),[search,setSearch]=useState(''),[sort,setSort]=useState('new'),[type,setType]=useState('all');
   const [form,setForm]=useState<{edit?:Lesson}|null>(null),[ask,setAsk]=useState<Ask|null>(null);
   const [notice,setNotice]=useState<{text:string;id:number}|null>(null),[zip,setZip]=useState<Zip|null>(null),[pack,setPack]=useState<{subject:string;title:string}|null>(null);
+  const [studyPref,setStudyPrefState]=useState<StudyPref>(readStudyPref);
+  const studyMode=useMemo(()=>isStudyModeEnabled(studyPref,{inbox,files,settings}),[studyPref,inbox,files,settings]);
   // Tras cada cambio, la pantalla toma las clases y los archivos de lo guardado (store.doc): así enseña
   // exactamente lo que hay en aula.json, recortes incluidos, y lo que llegue de otro dispositivo.
   const synced=()=>{setLessons(store.doc.lessons);setFiles(store.doc.files);setInbox(store.doc.inbox)};
   const {uploads,busy,add,cancel,retry,clear}=useUploads(useCallback(()=>{setLessons(store.doc.lessons);setFiles(store.doc.files);setInbox(store.doc.inbox)},[store]));
   const toast=(text:string)=>setNotice({text,id:Date.now()});
+  const hideStudyMode=()=>{setStudyPref('0');setStudyPrefState('0');setPack(null);toast('Herramientas de estudio ocultas en este dispositivo. Vuelve con ?estudio=1.')};
   // Calendario: sección propia (#calendario) con los datos cargados desde el principio para la portada.
   const cal=useCalendar();
   // La mascota se alegra cuando termina una subida.
@@ -142,13 +146,13 @@ export default function Archive({initial,settings:initialSettings,onSignOut,star
       <div className="content">
         {error&&<div className="error" role="alert"><AlertCircle size={18}/><span>{error}</span><button onClick={()=>{setError('');refresh()}}>Reintentar</button></div>}
         <div className="view" key={active?.id??(inCalendar?'calendar':inSettings?'settings':'list')} data-dir={dir}>
-        {active?<LessonDetail active={active} activeFiles={activeFiles} activeUploads={activeUploads} zip={zip} pomodoroMinutes={pomodoroMinutes} backToList={backToList} setForm={setForm} downloadClass={downloadClass} removeLesson={removeLesson}
+        {active?<LessonDetail active={active} activeFiles={activeFiles} activeUploads={activeUploads} zip={zip} pomodoroMinutes={pomodoroMinutes} studyMode={studyMode} backToList={backToList} setForm={setForm} downloadClass={downloadClass} removeLesson={removeLesson}
           addFiles={addFiles} cancel={k=>cancel(k)} retry={retry} openViewer={openViewer} rename={rename} onTagFile={tagFile} removeFile={removeFile}/>
-        :inCalendar?<CalendarView cal={cal} lessons={lessons} pomodoroMinutes={pomodoroMinutes} onOpenPack={(subject,title)=>setPack({subject,title})} toast={toast} onDone={celebrate}/>
-        :inSettings?<SettingsView settings={settings} lessons={lessons} events={cal.events} onImport={onImport} onSignOut={onSignOut} onSaved={s=>{setSettings(s);cal.reload();toast('Ajustes guardados.')}}
+        :inCalendar?<CalendarView cal={cal} lessons={lessons} pomodoroMinutes={pomodoroMinutes} studyMode={studyMode} onOpenPack={(subject,title)=>setPack({subject,title})} toast={toast} onDone={celebrate}/>
+        :inSettings?<SettingsView settings={settings} lessons={lessons} events={cal.events} studyMode={studyMode} onHideStudyMode={hideStudyMode} onImport={onImport} onSignOut={onSignOut} onSaved={s=>{setSettings(s);cal.reload();toast('Ajustes guardados.')}}
           onMoved={(from,to)=>{const n=lessons.filter(l=>l.subject===from).length;synced();toast(`${plural(n,'clase movida','clases movidas')} a ${plan.short(to)}.`)}}/>
         :<Home lessons={lessons} files={files} total={total} subjects={subjects} listed={listed} byLesson={byLesson} uploads={uploads} loading={loading} nextTodo={nextTodo} pendingTodos={pendingTodos}
-          inbox={inbox} onSaveInbox={saveInbox} onMarkInbox={markInbox} onDeleteInbox={deleteInbox} onOpenPack={(subject,title)=>setPack({subject,title})} toast={toast}
+          studyMode={studyMode} inbox={inbox} onSaveInbox={saveInbox} onMarkInbox={markInbox} onDeleteInbox={deleteInbox} onOpenPack={(subject,title)=>setPack({subject,title})} toast={toast}
           filter={filter} setFilter={setFilter} search={search} setSearch={setSearch} sort={sort} setSort={setSort} type={type} setType={setType}
           setForm={setForm} openCalendar={openCalendar} openSettings={openSettings} openLesson={openLesson} exportAll={exportAll}/>}
         </div>
@@ -164,6 +168,6 @@ export default function Archive({initial,settings:initialSettings,onSignOut,star
     {ask&&<AskDialog ask={ask} onClose={()=>setAsk(null)} onError={setError}/>}
     {viewer&&<Viewer items={viewer.items} start={viewer.start} onClose={closeViewer}/>}
     {importing&&<ImportView onClose={()=>setImporting(false)} onImport={runImport}/>}
-    {pack&&<StudyPackModal subject={pack.subject} title={pack.title} lessons={lessons} files={files} onClose={()=>setPack(null)} onDownload={downloadFound}/>}
+    {studyMode&&pack&&<StudyPackModal subject={pack.subject} title={pack.title} lessons={lessons} files={files} onClose={()=>setPack(null)} onDownload={downloadFound}/>}
   </div></PlanContext.Provider>;
 }

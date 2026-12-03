@@ -23,8 +23,8 @@ function InstallRow(){
   return null;
 }
 
-type Props={settings:Settings;lessons:Lesson[];events:CalEvent[];onSaved:(s:Settings)=>void;onMoved:(from:string,to:string)=>void;onImport:()=>void;onSignOut:()=>void};
-export default function SettingsView({settings,lessons,events,onSaved,onMoved,onImport,onSignOut}:Props){
+type Props={settings:Settings;lessons:Lesson[];events:CalEvent[];studyMode:boolean;onHideStudyMode:()=>void;onSaved:(s:Settings)=>void;onMoved:(from:string,to:string)=>void;onImport:()=>void;onSignOut:()=>void};
+export default function SettingsView({settings,lessons,events,studyMode,onHideStudyMode,onSaved,onMoved,onImport,onSignOut}:Props){
   const store=useStore();
   const [draft,setDraft]=useState<Settings>(settings),[version,setVersion]=useState(0);
   const [open,setOpen]=useState<string|null>(null),[fresh,setFresh]=useState<string[]>([]);
@@ -92,11 +92,14 @@ export default function SettingsView({settings,lessons,events,onSaved,onMoved,on
     <section className="set-card" aria-labelledby="set-course">
       <header><h2 id="set-course">Tu curso</h2><p>Aparece debajo de «Mi espacio de clases».</p></header>
       <label className="set-field">Nombre del curso<input value={draft.course} maxLength={60} placeholder="Ej. 2º DAM · 2026–2027" onChange={e=>set({course:e.target.value})}/></label>
-      <label className="set-field set-pomo">Temporizador Pomodoro (min)
-        <input type="number" min={5} max={180} inputMode="numeric" value={draft.pomodoroMinutes??35}
-          onChange={e=>{const raw=e.target.value;if(raw===''){set({pomodoroMinutes:undefined});return}const n=Number(raw);if(Number.isFinite(n))set({pomodoroMinutes:n})}}/>
-        <small className="set-hint">Duración por defecto al pulsar «Abrir temporizador» en clases y entregas (Pomodoro Infusion).</small>
-      </label>
+      {studyMode&&<>
+        <label className="set-field set-pomo">Temporizador Pomodoro (min)
+          <input type="number" min={5} max={180} inputMode="numeric" value={draft.pomodoroMinutes??35}
+            onChange={e=>{const raw=e.target.value;if(raw===''){set({pomodoroMinutes:undefined});return}const n=Number(raw);if(Number.isFinite(n))set({pomodoroMinutes:n})}}/>
+          <small className="set-hint">Duración por defecto al pulsar «Abrir temporizador» en clases y entregas (Pomodoro Infusion).</small>
+        </label>
+        <button type="button" className="ghost set-import" onClick={onHideStudyMode}>Ocultar herramientas de estudio en este dispositivo</button>
+      </>}
     </section>
 
     <section className="set-card" aria-labelledby="set-data">
