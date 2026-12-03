@@ -2,10 +2,11 @@
 // se lee el índice del final del ZIP y cada archivo se recorta del original con File.slice().
 // Solo hace falta para ZIP sin compresión, que es como los genera Aula.
 import {parseSettings,EMPTY_SETTINGS,type Settings} from './settings';
+import {normalizeInboxList,validFileRole,type FileRole,type InboxNote} from './types';
 
 export type ZipEntry={name:string;size:number;method:number;offset:number};
-export type ImportLesson={subject:string;title:string;date:string;topic:string;notes:string;files:{name:string;type:string;size:number;path:string}[]};
-export type ImportPlan={settings:Settings|null;lessons:ImportLesson[];entries:Map<string,ZipEntry>;bytes:number};
+export type ImportLesson={subject:string;title:string;date:string;topic:string;notes:string;files:{name:string;type:string;size:number;path:string;role?:FileRole}[]};
+export type ImportPlan={settings:Settings|null;lessons:ImportLesson[];inbox:InboxNote[];entries:Map<string,ZipEntry>;bytes:number};
 
 const u16=(v:DataView,o:number)=>v.getUint16(o,true),u32=(v:DataView,o:number)=>v.getUint32(o,true);
 const view=async(b:Blob)=>new DataView(await b.arrayBuffer());
@@ -44,6 +45,7 @@ export async function readExport(file:Blob):Promise<ImportPlan>{
   const settings=data.settings?parseSettings(JSON.stringify(data.settings),EMPTY_SETTINGS):null;
   const lessons:ImportLesson[]=(Array.isArray(data.lessons)?data.lessons:[]).filter((l:any)=>l&&/^\d{4}-\d{2}-\d{2}$/.test(l.date))
     .map((l:any)=>({subject:String(l.subject??''),title:String(l.title??'Sin título'),date:l.date,topic:String(l.topic??''),notes:String(l.notes??''),
-      files:(Array.isArray(l.files)?l.files:[]).filter((f:any)=>entries.has(f.path)).map((f:any)=>({name:String(f.name),type:String(f.type||''),size:Number(f.size)||0,path:String(f.path)}))}));
-  return {settings,lessons,entries,bytes:lessons.reduce((s,l)=>s+l.files.reduce((a,f)=>a+f.size,0),0)};
+      files:(Array.isArray(l.files)?l.files:[]).filter((f:any)=>entries.has(f.path)).map((f:any)=>{const role=validFileRole(f.role);return {name:String(f.name),type:String(f.type||''),size:Number(f.size)||0,path:String(f.path),...(role?{role}:{})}})}));
+  const inbox=normalizeInboxList(data.inbox);
+  return {settings,lessons,inbox,entries,bytes:lessons.reduce((s,l)=>s+l.files.reduce((a,f)=>a+f.size,0),0)};
 }

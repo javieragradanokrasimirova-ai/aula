@@ -6,7 +6,7 @@ import {useStore} from './store';
 import ImportView from './import-view';
 import Sidebar from './sidebar';
 import {entryBlob,type ImportPlan} from './import';
-import {saveLesson as newLesson} from './doc';
+import {mergeImport,saveLesson as newLesson} from './doc';
 import {kindOf,plural,type FileRole,type InboxKind,type InboxNote,type Item,type Lesson} from './types';
 import StudyPackModal from './study-pack';
 import {DEFAULT_SETTINGS,makePlan,norm,type Settings} from './settings';
@@ -72,14 +72,8 @@ export default function Archive({initial,settings:initialSettings,onSignOut,star
   // Si la copia ya se importó (entera o a medias), no se duplica nada: las clases que ya están se
   // reconocen por asignatura, título y fecha, y de sus archivos solo se suben los que falten.
   async function runImport(plan:ImportPlan,zip:File,withSettings:boolean){
-    const key=(l:{subject:string;title:string;date:string})=>`${l.subject}|${l.title}|${l.date}`;
-    const targets:{id:string;l:ImportPlan['lessons'][number]}[]=[];let created=0;
-    await store.replace(d=>{let doc=withSettings&&plan.settings?{...d,settings:plan.settings}:d;targets.length=0;created=0;
-      const have=new Map(doc.lessons.map(l=>[key(l),l.id]));
-      for(const l of plan.lessons){let id=have.get(key(l));
-        if(!id){const r=newLesson(doc,{subject:l.subject,title:l.title,date:l.date,topic:l.topic,notes:l.notes});doc=r.doc;id=r.id;have.set(key(l),id);created++}
-        targets.push({id,l})}
-      return doc});
+    let targets:{id:string;l:ImportPlan['lessons'][number]}[]=[],created=0,inboxAdded=0;
+    await store.replace(d=>{const r=mergeImport(d,plan,withSettings);targets=r.lessonIds.map((id,i)=>({id,l:plan.lessons[i]}));created=r.createdLessons;inboxAdded=r.createdInbox;return r.doc});
     synced();setSettings(store.doc.settings);
     const stored=new Set(store.doc.files.map(f=>`${f.lesson}|${f.name}|${f.size}`));
     const queued=new Set(uploads.filter(u=>u.status==='queued'||u.status==='uploading'||u.status==='finishing').map(u=>`${u.lesson}|${u.file.name}|${u.file.size}`));
@@ -87,9 +81,9 @@ export default function Archive({initial,settings:initialSettings,onSignOut,star
     for(const {id,l} of targets){
       const todo=l.files.filter(f=>!stored.has(`${id}|${f.name}|${f.size}`)&&!queued.has(`${id}|${f.name}|${f.size}`));
       const fs=await Promise.all(todo.map(async f=>new File([await entryBlob(zip,plan.entries.get(f.path)!,f.type)],f.name,{type:f.type})));
-      if(fs.length){add(fs,id,l.title);missing+=fs.length}
+      if(fs.length){add(fs,id,l.title,todo.map(f=>f.role));missing+=fs.length}
     }
-    toast(!created&&!missing?'Ya estaba todo importado.':[created?plural(created,'clase nueva','clases nuevas'):'',missing?`subiendo ${plural(missing,'archivo','archivos')}`:''].filter(Boolean).join(' · ')+'.');
+    toast(!created&&!missing&&!inboxAdded?'Ya estaba todo importado.':[created?plural(created,'clase nueva','clases nuevas'):'',inboxAdded?plural(inboxAdded,'nota en la bandeja','notas en la bandeja'):'',missing?`subiendo ${plural(missing,'archivo','archivos')}`:''].filter(Boolean).join(' · ')+'.');
   }
   async function saveLesson(v:Omit<Lesson,'id'>,pending:File[],edit?:Lesson){
     const {id}=await store.archive({action:'save',...v,id:edit?.id});synced();
@@ -121,7 +115,7 @@ export default function Archive({initial,settings:initialSettings,onSignOut,star
   }
   const downloadClass=()=>{if(!active)return;const l=active,fs=activeFiles;runZip(l.id,l.title,fs.reduce((a,f)=>a+f.size,0),(m,p)=>m.downloadZip(fs,l.title,l.notes,p),true)};
   // ZIP de varias clases: «Exportar todo» o lo que ha encontrado el asistente.
-  const exportAll=()=>runZip('*','Aula completa',total,(m,p)=>m.downloadEverything(lessons,files,settings,p));
+  const exportAll=()=>runZip('*','Aula completa',total,(m,p)=>m.downloadEverything(lessons,files,settings,p,inbox));
   const downloadFound=(ls:Lesson[],fs:Item[],label:string,size:number)=>runZip('*',label,size,(m,p)=>m.downloadSelection(ls,fs,label,settings,p));
 
   // Ánimo del dinosaurio según lo que pasa: celebra, se concentra mientras subes, se preocupa si

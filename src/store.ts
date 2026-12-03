@@ -4,7 +4,7 @@
 import {createContext,useContext} from 'react';
 import * as D from './doc';
 import type {AulaDoc} from './doc';
-import type {FileRole,InboxKind,InboxNote,Item} from './types';
+import {validFileRole,type FileRole,type InboxKind,type InboxNote,type Item} from './types';
 import type {Settings} from './settings';
 import type {CalEvent,Kind} from './ics';
 import {fetchMoodle} from './moodle';
@@ -75,10 +75,11 @@ export class Store{
     throw new D.UserError('Operación no válida.');
   }
   // Sube un archivo a una clase. Si la clase se borra mientras tanto, el archivo subido se quita.
-  async upload(file:File,lesson:string,type:string,o:UploadOptions):Promise<Item>{
+  async upload(file:File,lesson:string,type:string,o:UploadOptions,role?:FileRole):Promise<Item>{
     if(!this.doc.lessons.some(l=>l.id===lesson))throw new D.UserError('Clase no encontrada.');
     const id=await this.adapter.upload(file,{name:file.name,type},o);
-    const item:Item={id,lesson,name:file.name,type,size:file.size};
+    const cleanRole=validFileRole(role);
+    const item:Item={id,lesson,name:file.name,type,size:file.size,...(cleanRole?{role:cleanRole}:{})};
     try{await this.mutate(d=>({doc:D.addFile(d,item)}))}catch(e){await this.adapter.remove(id).catch(()=>{});throw e}
     return item;
   }

@@ -3,9 +3,9 @@
 import ts from 'typescript';import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';import assert from 'node:assert/strict';
 mkdirSync('.test-runtime',{recursive:true});
 globalThis.__env={VITE_MOODLE_PROXY:'https://proxy.test'};
-const fix=t=>t.replace(/\(import\.meta as any\)\.env/g,'globalThis.__env').replace(/from '\.\/(types|settings|ics|doc|store|moodle|import|assistant)'/g,"from './$1.mjs'").replace(/^import \{createContext,useContext\} from 'react';$/m,'const createContext=()=>null,useContext=()=>null;');
-for(const m of ['types','settings','ics','doc','store','moodle','import','assistant'])writeFileSync(`.test-runtime/${m}.mjs`,ts.transpile(fix(readFileSync(`src/${m}.ts`,'utf8')),{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}));
-const D=await import('../.test-runtime/doc.mjs'),{Store}=await import('../.test-runtime/store.mjs'),I=await import('../.test-runtime/import.mjs'),S=await import('../.test-runtime/settings.mjs');
+const fix=t=>t.replace(/\(import\.meta as any\)\.env/g,'globalThis.__env').replace(/from '\.\/(types|settings|ics|doc|store|moodle|import|assistant|zip)'/g,"from './$1.mjs'").replace(/^import \{createContext,useContext\} from 'react';$/m,'const createContext=()=>null,useContext=()=>null;');
+for(const m of ['types','settings','ics','doc','store','moodle','import','assistant','zip'])writeFileSync(`.test-runtime/${m}.mjs`,ts.transpile(fix(readFileSync(`src/${m}.ts`,'utf8')),{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}));
+const D=await import('../.test-runtime/doc.mjs'),{Store}=await import('../.test-runtime/store.mjs'),I=await import('../.test-runtime/import.mjs'),S=await import('../.test-runtime/settings.mjs'),Z=await import('../.test-runtime/zip.mjs');
 
 // ---------- Documento ----------
 let doc=D.emptyDoc(S.DEFAULT_SETTINGS);
@@ -90,6 +90,7 @@ const manifest={format:'aula',version:2,settings:S.DEFAULT_SETTINGS,lessons:[{su
 const z=zip([['aula.json',JSON.stringify(manifest)],['PSP/2026-10-27 Hilos/PSP 27.m4a',audio]]);
 const plan=await I.readExport(z);
 assert.equal(plan.lessons.length,1);assert.equal(plan.lessons[0].files.length,1,'los archivos que no están en el ZIP se ignoran');assert.equal(plan.bytes,3000);assert.equal(plan.settings.subjects.length,9);
+assert.deepEqual(plan.inbox,[]);assert.equal(plan.lessons[0].files[0].role,undefined);
 const b=await I.entryBlob(z,plan.entries.get('PSP/2026-10-27 Hilos/PSP 27.m4a'),'audio/mp4');assert.equal(b.size,3000);assert.deepEqual(new Uint8Array(await b.arrayBuffer()),audio);assert.equal(b.type,'audio/mp4');
 await assert.rejects(I.readExport(zip([['otra.txt','x']])),/aula.json/);await assert.rejects(I.readExport(new Blob(['no soy un zip'])),/ZIP válido/);
 // Alias: las palabras distintivas del nombre cuentan («multimedia»), las compartidas o genéricas no («programación»).
@@ -142,5 +143,72 @@ assert.ok('error' in vPomoBadHigh);
 const vPomoEmpty=S.validate({...S.DEFAULT_SETTINGS});
 assert.equal(vPomoEmpty.settings.pomodoroMinutes,undefined);
 assert.ok(T.pomodoroURL('OPTA · Python POO',45).includes('work=45&autostart=1&label='));
+
+// ---------- Ida y vuelta de «Exportar todo» (etiquetas, bandeja y sin datos de Moodle) ----------
+const makeMem=()=>{
+  let data=null;const files=new Map();
+  return {
+    adapter:{kind:'demo',user:{name:'Sintético'},read:async()=>data&&structuredClone(data),write:async d=>{data=structuredClone(d)},
+      upload:async(f,_m,o)=>{o.onProgress(f.size);const id='f'+files.size;files.set(id,f);return id},remove:async id=>{files.delete(id)},blob:async id=>files.get(id),signOut:async()=>{}},
+    files,
+  };
+};
+const srcMem=makeMem(),srcStore=new Store(srcMem.adapter);await srcStore.load();
+await srcStore.settings({action:'save',settings:S.DEFAULT_SETTINGS});
+// Cargamos Moodle y calendario sintéticos para verificar que NO entran en el ZIP exportado.
+globalThis.fetch=async()=>new Response(cal(ev('priv1','Examen Privado',`${y}0315T090000Z`,'dam_ps')),{status:200});
+await srcStore.calendar({action:'link',url:LINK});
+const {id:expLessonId}=await srcStore.archive({action:'save',subject:'OPTA',title:'Tema 2 POO',date:'2026-10-28',topic:'Herencia',notes:'Repasar'});
+const solPdf=new File([new Uint8Array([37,80,68,70,45,49,46,52,10])],'solucion.pdf',{type:'application/pdf'});
+const enunPdf=new File([new Uint8Array([37,80,68,70,45,49,46,55,10,33])],'ejercicios.pdf',{type:'application/pdf'});
+await srcStore.upload(solPdf,expLessonId,'application/pdf',{signal:new AbortController().signal,onProgress(){}},'solucion');
+await srcStore.upload(enunPdf,expLessonId,'application/pdf',{signal:new AbortController().signal,onProgress(){}},'enunciado');
+const list1=await srcStore.inbox({action:'save',subject:'OPTA',kind:'fecha',text:'Parcial Tema 2',confirmed:1});
+const n1=list1.find(n=>n.text==='Parcial Tema 2');
+const list2=await srcStore.inbox({action:'save',subject:'PSP',kind:'duda',text:'Semáforos vs monitores'});
+const n2=list2.find(n=>n.text==='Semáforos vs monitores');
+await srcStore.inbox({action:'mark',id:n2.id,done:true});
+
+const exp=Z.buildExportManifest(srcStore.doc.lessons,srcStore.doc.files,srcStore.doc.settings,srcStore.doc.inbox);
+const manifestJson=JSON.stringify(exp.data);
+assert.equal(exp.data.moodle,undefined,'aula.json exportado no incluye moodle');
+assert.equal(exp.data.events,undefined,'aula.json exportado no incluye eventos de calendario');
+assert.ok(!manifestJson.includes('authtoken'),'aula.json exportado no filtra el enlace privado de Moodle');
+assert.equal(exp.data.inbox.length,2);
+
+const filePayloads=new Map([['solucion.pdf',new Uint8Array(await solPdf.arrayBuffer())],['ejercicios.pdf',new Uint8Array(await enunPdf.arrayBuffer())]]);
+const roundZip=Z.buildZipBlob(exp.entries.map(e=>({name:e.name,data:e.data??filePayloads.get(e.name.split('/').pop())})));
+const roundPlan=await I.readExport(roundZip);
+assert.equal(roundPlan.lessons.length,1);
+assert.equal(roundPlan.lessons[0].files.find(f=>f.name==='solucion.pdf')?.role,'solucion');
+assert.equal(roundPlan.lessons[0].files.find(f=>f.name==='ejercicios.pdf')?.role,'enunciado');
+assert.equal(roundPlan.inbox.length,2);
+assert.equal(roundPlan.inbox.find(n=>n.id===n1.id)?.confirmed,1);
+assert.equal(roundPlan.inbox.find(n=>n.id===n2.id)?.done,1);
+
+// Restauración en un almacén limpio (sin Drive).
+const dstMem=makeMem(),dstStore=new Store(dstMem.adapter);await dstStore.load();
+let restoredIds=[],mergeStats=null;
+await dstStore.replace(d=>{const r=D.mergeImport(d,roundPlan,true);restoredIds=r.lessonIds;mergeStats=r;return r.doc});
+assert.deepEqual([mergeStats.createdLessons,mergeStats.createdInbox],[1,2]);
+assert.equal(dstStore.doc.moodle.url,null);assert.equal(dstStore.doc.events.length,0);
+for(const f of roundPlan.lessons[0].files){
+  const blob=await I.entryBlob(roundZip,roundPlan.entries.get(f.path),f.type);
+  await dstStore.upload(new File([blob],f.name,{type:f.type}),restoredIds[0],T.guessType(f.name,f.type),{signal:new AbortController().signal,onProgress(){}},f.role);
+}
+assert.equal(dstStore.doc.files.find(f=>f.name==='solucion.pdf')?.role,'solucion');
+assert.equal(dstStore.doc.files.find(f=>f.name==='ejercicios.pdf')?.role,'enunciado');
+assert.deepEqual(dstStore.doc.files.filter(f=>f.role!=='solucion').map(f=>f.name),['ejercicios.pdf'],'el paquete de estudio vuelve a excluir la solución');
+assert.equal(dstStore.doc.inbox.find(n=>n.id===n1.id)?.confirmed,1);
+assert.equal(dstStore.doc.inbox.find(n=>n.id===n2.id)?.done,1);
+
+// Reimportar sobre un archivo ya guardado sin etiqueta le devuelve la etiqueta; reimportar la bandeja no duplica notas.
+const untagged=D.tagFile(dstStore.doc,dstStore.doc.files.find(f=>f.name==='solucion.pdf').id,'');
+const reMerged=D.mergeImport(untagged,roundPlan,true);
+assert.equal(reMerged.doc.files.find(f=>f.name==='solucion.pdf')?.role,'solucion');
+assert.deepEqual([reMerged.createdLessons,reMerged.createdInbox,reMerged.doc.inbox.length],[0,0,2]);
+const legacyPlan={settings:null,lessons:[],inbox:[{id:'',subject:'OPTA',kind:'aviso',text:'Nota sin id',confirmed:0,done:0,createdAt:''}]};
+const mA=D.mergeImport(reMerged.doc,legacyPlan,false),mB=D.mergeImport(mA.doc,legacyPlan,false);
+assert.deepEqual([mA.createdInbox,mB.createdInbox,mB.doc.inbox.length],[1,0,3]);
 
 console.log('PASS núcleo: documento (clases, archivos, calendario, ajustes, bandeja, etiquetas), almacén en fila, subidas y borrados, importación del ZIP');

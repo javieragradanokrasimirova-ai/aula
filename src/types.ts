@@ -1,4 +1,5 @@
 export type FileRole=''|'enunciado'|'pizarra'|'apuntes'|'correccion'|'solucion';
+export const FILE_ROLE_IDS:FileRole[]=['enunciado','pizarra','apuntes','correccion','solucion'];
 export const FILE_ROLES:{id:FileRole;label:string}[]=[
   {id:'',label:'Sin etiqueta'},
   {id:'enunciado',label:'Enunciado'},
@@ -8,7 +9,23 @@ export const FILE_ROLES:{id:FileRole;label:string}[]=[
   {id:'solucion',label:'Solución'},
 ];
 export type InboxKind='duda'|'fecha'|'aviso';
+export const INBOX_KINDS:InboxKind[]=['duda','fecha','aviso'];
 export type InboxNote={id:string;subject:string;kind:InboxKind;text:string;confirmed:0|1;done:0|1;createdAt:string};
+
+export const validFileRole=(role:unknown):FileRole|undefined=>typeof role==='string'&&FILE_ROLE_IDS.includes(role as FileRole)?role as FileRole:undefined;
+
+export function normalizeInboxList(raw:unknown):InboxNote[]{
+  if(!Array.isArray(raw))return[];
+  return raw.filter((n:any)=>n&&typeof n.text==='string'&&n.text.trim()).map((n:any)=>({
+    id:typeof n.id==='string'?n.id.slice(0,64):'',
+    subject:typeof n.subject==='string'?n.subject.slice(0,40):'',
+    kind:typeof n.kind==='string'&&INBOX_KINDS.includes(n.kind as InboxKind)?n.kind as InboxKind:'aviso',
+    text:n.text.trim().slice(0,2000),
+    confirmed:n.confirmed?1:0,
+    done:n.done?1:0,
+    createdAt:typeof n.createdAt==='string'?n.createdAt.slice(0,40):'',
+  }));
+}
 
 export type Lesson={id:string;subject:string;title:string;date:string;topic:string;notes:string};
 export type Item={id:string;lesson:string;name:string;type:string;size:number;role?:FileRole};

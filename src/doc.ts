@@ -3,7 +3,7 @@
 // funciones puras: reciben el documento y devuelven uno nuevo (o lanzan un error para ti).
 import {EMPTY_SETTINGS,makePlan,parseSettings,validate,type Settings} from './settings';
 import {parseICS,type CalEvent,type Kind} from './ics';
-import type {FileRole,InboxKind,InboxNote,Item,Lesson} from './types';
+import {FILE_ROLE_IDS as ROLES,INBOX_KINDS,normalizeInboxList,validFileRole,type FileRole,type InboxKind,type InboxNote,type Item,type Lesson} from './types';
 
 // moodle.url: el enlace de «Exportar calendario» de Moodle, si lo conectaste para que se actualice solo.
 export type AulaDoc={format:'aula';version:1;settings:Settings;lessons:Lesson[];files:Item[];events:CalEvent[];inbox:InboxNote[];moodle:{importedAt:string|null;url:string|null}};
@@ -12,8 +12,6 @@ export class UserError extends Error{}
 const uuid=()=>crypto.randomUUID();
 const str=(v:unknown,max:number)=>typeof v==='string'?v.slice(0,max):'';
 const KINDS:Kind[]=['task','exam','event','holiday'];
-const ROLES:FileRole[]=['enunciado','pizarra','apuntes','correccion','solucion'];
-const INBOX_KINDS:InboxKind[]=['duda','fecha','aviso'];
 
 export const emptyDoc=(settings:Settings=EMPTY_SETTINGS):AulaDoc=>({format:'aula',version:1,settings,lessons:[],files:[],events:[],inbox:[],moodle:{importedAt:null,url:null}});
 
@@ -58,7 +56,8 @@ export function deleteLesson(doc:AulaDoc,id:string):{doc:AulaDoc;removed:Item[]}
 }
 export function addFile(doc:AulaDoc,item:Item):AulaDoc{
   if(!doc.lessons.some(l=>l.id===item.lesson))throw new UserError('La clase se ha eliminado.');
-  return {...doc,files:[...doc.files.filter(f=>f.id!==item.id),item]};
+  const role=validFileRole(item.role),clean:Item={...item};if(role)clean.role=role;else delete clean.role;
+  return {...doc,files:[...doc.files.filter(f=>f.id!==item.id),clean]};
 }
 export function deleteFile(doc:AulaDoc,id:string):{doc:AulaDoc;item:Item}{
   const item=doc.files.find(f=>f.id===id);if(!item)throw new UserError('Archivo no encontrado.');
@@ -153,4 +152,62 @@ export function moveLessons(doc:AulaDoc,from:string,to:string):{doc:AulaDoc;move
   if(from===to||!doc.settings.subjects.some(x=>x.id===to&&x.archive))throw new UserError('Elige otra asignatura de «Mis asignaturas».');
   let moved=0;const lessons=doc.lessons.map(l=>{if(l.subject!==from)return l;moved++;return {...l,subject:to}});
   return {doc:{...doc,lessons},moved};
+}
+
+export type ImportPayload={
+  settings:Settings|null;
+  lessons:{subject:string;title:string;date:string;topic:string;notes:string;files:{name:string;type:string;size:number;role?:FileRole}[]}[];
+  inbox?:InboxNote[];
+};
+
+export function mergeImport(doc:AulaDoc,plan:ImportPayload,withSettings:boolean){
+  let next:AulaDoc=withSettings&&plan.settings?{...doc,settings:plan.settings}:doc;
+  const key=(l:{subject:string;title:string;date:string})=>`${l.subject}|${l.title}|${l.date}`;
+  const have=new Map(next.lessons.map(l=>[key(l),l.id]));
+  const lessonIds:string[]=[];
+  const importedRoles=new Map<string,FileRole>();
+  let createdLessons=0;
+  for(const l of plan.lessons){
+    let id=have.get(key(l));
+    if(!id){const r=saveLesson(next,{subject:l.subject,title:l.title,date:l.date,topic:l.topic,notes:l.notes});next=r.doc;id=r.id;have.set(key(l),id);createdLessons++}
+    lessonIds.push(id);
+    for(const f of l.files){
+      const role=validFileRole(f.role);
+      if(role&&!importedRoles.has(`${id}|${f.name}|${f.size}`))importedRoles.set(`${id}|${f.name}|${f.size}`,role);
+    }
+  }
+  if(importedRoles.size){
+    let filesChanged=false;
+    const files=next.files.map(f=>{
+      if(validFileRole(f.role))return f;
+      const role=importedRoles.get(`${f.lesson}|${f.name}|${f.size}`);
+      if(!role)return f;
+      filesChanged=true;
+      return {...f,role};
+    });
+    if(filesChanged)next={...next,files};
+  }
+  const existingInbox=next.inbox??[];
+  const noteKey=(n:{subject:string;kind:InboxKind;text:string})=>`${n.subject}|${n.kind}|${n.text}`;
+  const seenIds=new Set(existingInbox.map(n=>n.id).filter(Boolean));
+  const seenKeys=new Set(existingInbox.map(noteKey));
+  const addedInbox:InboxNote[]=[];
+  for(const raw of normalizeInboxList(plan.inbox??[])){
+    const k=noteKey(raw);
+    if((raw.id&&seenIds.has(raw.id))||seenKeys.has(k))continue;
+    const note:InboxNote={
+      id:raw.id||uuid(),
+      subject:raw.subject,
+      kind:raw.kind,
+      text:raw.text,
+      confirmed:raw.confirmed?1:0,
+      done:raw.done?1:0,
+      createdAt:raw.createdAt||new Date().toISOString(),
+    };
+    seenIds.add(note.id);
+    seenKeys.add(k);
+    addedInbox.push(note);
+  }
+  if(addedInbox.length)next={...next,inbox:[...existingInbox,...addedInbox]};
+  return {doc:next,lessonIds,createdLessons,createdInbox:addedInbox.length};
 }
