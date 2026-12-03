@@ -211,4 +211,28 @@ const legacyPlan={settings:null,lessons:[],inbox:[{id:'',subject:'OPTA',kind:'av
 const mA=D.mergeImport(reMerged.doc,legacyPlan,false),mB=D.mergeImport(mA.doc,legacyPlan,false);
 assert.deepEqual([mA.createdInbox,mB.createdInbox,mB.doc.inbox.length],[1,0,3]);
 
+// Dos notas con IDs distintos pero idénticos asignatura, tipo y texto conservan ambas y sus estados (resuelta vs pendiente).
+const dupMem=makeMem(),dupSrc=new Store(dupMem.adapter);await dupSrc.load();
+await dupSrc.inbox({action:'save',subject:'PSP',kind:'aviso',text:'Repasar práctica'});
+const d1=dupSrc.doc.inbox[0];
+await dupSrc.inbox({action:'mark',id:d1.id,done:true});
+await dupSrc.inbox({action:'save',subject:'PSP',kind:'aviso',text:'Repasar práctica'});
+const d2=dupSrc.doc.inbox.find(n=>n.id!==d1.id);
+assert.notEqual(d1.id,d2.id);
+const dupExp=Z.buildExportManifest(dupSrc.doc.lessons,dupSrc.doc.files,dupSrc.doc.settings,dupSrc.doc.inbox);
+assert.equal(dupExp.data.inbox.length,2);
+const dupZip=Z.buildZipBlob(dupExp.entries.map(e=>({name:e.name,data:e.data})));
+const dupPlan=await I.readExport(dupZip);
+assert.equal(dupPlan.inbox.length,2);
+const dupDstMem=makeMem(),dupDst=new Store(dupDstMem.adapter);await dupDst.load();
+let dupStats1=null,dupStats2=null;
+await dupDst.replace(d=>{dupStats1=D.mergeImport(d,dupPlan,true);return dupStats1.doc});
+assert.equal(dupStats1.createdInbox,2);
+assert.equal(dupDst.doc.inbox.length,2);
+assert.equal(dupDst.doc.inbox.find(n=>n.id===d1.id)?.done,1);
+assert.equal(dupDst.doc.inbox.find(n=>n.id===d2.id)?.done,0);
+await dupDst.replace(d=>{dupStats2=D.mergeImport(d,dupPlan,true);return dupStats2.doc});
+assert.equal(dupStats2.createdInbox,0);
+assert.equal(dupDst.doc.inbox.length,2);
+
 console.log('PASS núcleo: documento (clases, archivos, calendario, ajustes, bandeja, etiquetas), almacén en fila, subidas y borrados, importación del ZIP');

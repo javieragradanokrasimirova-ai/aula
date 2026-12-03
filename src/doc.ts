@@ -194,7 +194,7 @@ export function mergeImport(doc:AulaDoc,plan:ImportPayload,withSettings:boolean)
   const addedInbox:InboxNote[]=[];
   for(const raw of normalizeInboxList(plan.inbox??[])){
     const k=noteKey(raw);
-    if((raw.id&&seenIds.has(raw.id))||seenKeys.has(k))continue;
+    if(raw.id?seenIds.has(raw.id):seenKeys.has(k))continue;
     const note:InboxNote={
       id:raw.id||uuid(),
       subject:raw.subject,
