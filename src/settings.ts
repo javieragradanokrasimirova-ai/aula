@@ -14,7 +14,7 @@ export type Subject={
 };
 export type Period={start:number;end:number;break?:boolean}; // minutos desde las 0:00
 // days: cuántos días tiene la semana de clase (5 = de lunes a viernes, 6 = hasta el sábado, 7 = toda).
-export type Settings={version:1;course:string;days:number;subjects:Subject[];periods:Period[];week:string[][]};
+export type Settings={version:1;course:string;days:number;subjects:Subject[];periods:Period[];week:string[][];pomodoroMinutes?:number};
 
 export const DAYS=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
 export const PALETTE=['#d1e5fa','#e4daf9','#d9e9d4','#fae3c4','#f9dce3','#d3e9e8','#f3ead0','#ece6dc','#e3e6f3','#f6d9c9','#dde8c6','#e8d8ee'];
@@ -77,7 +77,15 @@ export function validate(raw:any):{settings:Settings}|{error:string}{
   }
   const days=[5,6,7].includes(raw.days)?raw.days:5;
   const week=DAYS.slice(0,days).map((_,d)=>periods.map((p,i)=>{const v=raw.week?.[d]?.[i];return !p.break&&typeof v==='string'&&ids.has(v)?v:''}));
-  return {settings:{version:1,course:str(raw.course,60),days,subjects,periods,week}};
+  let pomodoroMinutes:number|undefined;
+  if(raw.pomodoroMinutes!==undefined&&raw.pomodoroMinutes!==null&&raw.pomodoroMinutes!==''){
+    const pm=Number(raw.pomodoroMinutes);
+    if(!Number.isFinite(pm)||pm<5||pm>180)return {error:'La duración del temporizador debe estar entre 5 y 180 minutos.'};
+    pomodoroMinutes=Math.round(pm);
+  }
+  const out:Settings={version:1,course:str(raw.course,60),days,subjects,periods,week};
+  if(pomodoroMinutes!==undefined)out.pomodoroMinutes=pomodoroMinutes;
+  return {settings:out};
 }
 // Para leer lo guardado: si algo no cuadra, mejor lo de siempre que una pantalla rota.
 export function parseSettings(json:string|null|undefined,fallback:Settings=DEFAULT_SETTINGS):Settings{

@@ -52,8 +52,7 @@
   .lesson-arrow{display:none}
   footer{flex-wrap:wrap}footer>span{margin-left:0;width:100%;padding-left:22px}
   .detail-tools{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  .detail-tools button{justify-content:center}
-  .detail-tools button:first-child{grid-column:1/-1}
+  .detail-tools button,.detail-tools .tool-link{justify-content:center}
   .dropzone{padding:22px 14px}
   .filerow{gap:10px;padding:8px 6px 8px 8px}
   .fileicon{width:42px;height:42px}

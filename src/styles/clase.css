@@ -5,9 +5,9 @@
 .back svg{transition:transform var(--t) var(--ease-out)}
 .back:hover svg{transform:translateX(-3px)}
 .detail-tools{display:flex;gap:10px;flex-wrap:wrap;margin:-8px 0 24px}
-.detail-tools button{display:inline-flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;min-height:40px;padding:0 14px;background:var(--surface);font-size:13px;font-weight:500;color:var(--ink-2);box-shadow:var(--sh-1);transition:background var(--t-fast),border-color var(--t-fast),transform var(--t-fast)}
-.detail-tools button:hover:not(:disabled){border-color:var(--line-2);background:var(--surface-2)}
-.detail-tools button:active:not(:disabled){transform:scale(.97)}
+.detail-tools button,.detail-tools .tool-link{display:inline-flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;min-height:40px;padding:0 14px;background:var(--surface);font-size:13px;font-weight:500;color:var(--ink-2);box-shadow:var(--sh-1);transition:background var(--t-fast),border-color var(--t-fast),transform var(--t-fast)}
+.detail-tools button:hover:not(:disabled),.detail-tools .tool-link:hover{border-color:var(--line-2);background:var(--surface-2)}
+.detail-tools button:active:not(:disabled),.detail-tools .tool-link:active{transform:scale(.97)}
 .detail-tools .danger{color:var(--danger)}
 .detail-tools .danger:hover{background:var(--danger-soft)!important;border-color:#efcbc3!important}
 .notes{border:1px solid var(--line);border-radius:var(--r-lg);padding:18px 20px;background:var(--surface);margin-bottom:24px;box-shadow:var(--sh-1)}

@@ -1,0 +1,103 @@
+/* Bandeja rápida de clase, etiquetas de archivo, paquete de estudio y acceso al temporizador. */
+/* ---------- Bandeja rápida ---------- */
+.inbox-card{border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);padding:18px 20px;margin:-4px 0 24px;box-shadow:var(--sh-1);animation:rise var(--t-slow) var(--ease-out) both}
+.inbox-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.inbox-title{display:flex;align-items:center;gap:12px;min-width:0}
+.inbox-icon{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:var(--green-soft);color:var(--green-2);flex-shrink:0}
+.inbox-title h2{font-size:16px;font-weight:600;margin:0;letter-spacing:-.2px;display:flex;align-items:center}
+.inbox-title h2 span{background:var(--green-soft);color:var(--green);border-radius:6px;padding:1px 7px;font-size:12px;margin-left:8px;font-variant-numeric:tabular-nums}
+.inbox-title small{display:block;font-size:12.5px;color:var(--muted);margin-top:1px}
+.inbox-copy{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;font-size:12.5px;border:1px solid var(--line);background:var(--surface-2)}
+.inbox-copy:hover:not(:disabled){background:var(--green-tint);border-color:var(--line-2);color:var(--green-2)}
+
+.inbox-compose{display:flex;flex-direction:column;gap:9px;margin-bottom:12px}
+.inbox-input-row{display:flex;gap:8px;align-items:center}
+.inbox-input-row input{flex:1;min-width:0;min-height:42px;border:1px solid var(--line-2);background:var(--surface-2);border-radius:10px;padding:0 12px;font-size:14px;color:var(--ink);transition:border-color var(--t-fast),box-shadow var(--t),background var(--t-fast)}
+.inbox-input-row input:focus{background:#fff;border-color:#8fae94;box-shadow:0 0 0 4px rgb(127 165 140/.18)}
+.inbox-input-row input::placeholder{color:#9ba49b}
+.inbox-input-row .primary{min-height:42px;padding:0 15px;font-size:13.5px}
+
+.inbox-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.inbox-controls select{min-height:34px;border:1px solid var(--line);background:var(--surface-2);border-radius:9px;padding:0 10px;font-size:13px;font-weight:500;color:var(--ink-2);cursor:pointer}
+.inbox-controls select:focus{border-color:#8fae94}
+.inbox-kinds{padding:3px;border-radius:10px}
+.inbox-kinds button{min-height:28px;padding:0 10px;font-size:12.5px;border-radius:7px}
+.inbox-state-btn{min-height:34px;padding:0 11px;border-radius:9px;font-size:12.5px;font-weight:600;border:1px solid var(--line);margin-left:auto;transition:background var(--t-fast),border-color var(--t-fast),color var(--t-fast)}
+.inbox-state-btn.pending,.inbox-confirm.pending{background:#fbf0e1;border-color:#ebd2ae;color:#94591f}
+.inbox-state-btn.ok,.inbox-confirm.ok{background:var(--green-soft);border-color:#c6d8be;color:var(--green)}
+.inbox-error{margin:0 0 10px}
+
+.inbox-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.inbox-row{display:flex;align-items:flex-start;gap:10px;padding:9px 6px 9px 8px;border-radius:11px;border:1px solid transparent;transition:background var(--t-fast),border-color var(--t-fast);animation:rise var(--t) var(--ease-out) both}
+.inbox-row:hover{background:var(--surface-2);border-color:var(--line)}
+.inbox-row .mini-check{margin-top:1px}
+.inbox-body{flex:1;min-width:0}
+.inbox-body p{margin:0 0 5px;font-size:14px;line-height:1.45;color:var(--ink);word-break:break-word}
+.inbox-row.done .inbox-body p{text-decoration:line-through;color:var(--muted)}
+.inbox-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.inbox-badge{font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#eef1ea;color:var(--ink-2)}
+.inbox-badge.k-duda{background:var(--audio);color:var(--audio-ink)}
+.inbox-badge.k-fecha{background:var(--danger-soft);color:var(--danger)}
+.inbox-badge.k-aviso{background:var(--doc);color:var(--doc-ink)}
+.inbox-confirm{font-size:11.5px;font-weight:600;padding:2px 9px;border-radius:99px;border:1px solid transparent;transition:transform var(--t-fast),background var(--t-fast)}
+.inbox-confirm:hover{filter:brightness(.97)}
+.inbox-confirm:active{transform:scale(.95)}
+.inbox-empty{margin:6px 2px 2px;font-size:13.5px;color:var(--muted)}
+.inbox-foot{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.inbox-more{display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:0 6px;font-size:12.5px;font-weight:500;color:var(--muted);border-radius:8px}
+.inbox-more:hover{background:var(--green-tint);color:var(--green-2)}
+.inbox-more svg.flip{transform:rotate(180deg)}
+
+/* ---------- Portada: acciones junto a ordenar ---------- */
+.recent-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pack-btn{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:var(--surface);font-size:12.5px;font-weight:600;color:var(--green-2);box-shadow:var(--sh-1);transition:background var(--t-fast),border-color var(--t-fast),transform var(--t-fast)}
+.pack-btn:hover{background:var(--green-tint);border-color:var(--line-2)}
+.pack-btn:active{transform:scale(.97)}
+
+/* ---------- Etiqueta de archivo en detalle de clase ---------- */
+.role-pick{border:1px solid var(--line);background:var(--surface-2);color:var(--muted);border-radius:9px;min-height:34px;padding:0 8px;font-size:12px;font-weight:600;flex-shrink:0;cursor:pointer;transition:border-color var(--t-fast),background var(--t-fast),color var(--t-fast)}
+.role-pick:hover{border-color:var(--line-2);color:var(--ink)}
+.role-pick.r-enunciado{background:var(--green-soft);border-color:#c6d8be;color:var(--green)}
+.role-pick.r-pizarra{background:var(--image);border-color:#bfd4ea;color:var(--image-ink)}
+.role-pick.r-apuntes{background:var(--doc);border-color:#e8d3b5;color:var(--doc-ink)}
+.role-pick.r-correccion{background:var(--audio);border-color:#d4cae8;color:var(--audio-ink)}
+.role-pick.r-solucion{background:var(--danger-soft);border-color:#efcbc3;color:var(--danger)}
+
+/* ---------- Modal Paquete de estudio ---------- */
+.pack-modal{max-width:620px}
+.pack-modal .eyebrow svg{flex-shrink:0}
+.pack-options{display:flex;flex-direction:column;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px 4px;margin-bottom:14px}
+.pack-options .set-switch{margin:0 0 10px}
+.pack-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;font-size:13px;font-weight:600;color:var(--ink-2)}
+.pack-toolbar>div{display:flex;gap:4px}
+.pack-toolbar .ghost{min-height:30px;padding:0 10px;font-size:12.5px}
+.pack-list{list-style:none;margin:0 0 14px;padding:0;display:flex;flex-direction:column;gap:5px;max-height:240px;overflow-y:auto}
+.pack-row{display:flex;align-items:flex-start;gap:10px;width:100%;text-align:left;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface);transition:background var(--t-fast),border-color var(--t-fast)}
+.pack-row:hover{border-color:var(--line-2);background:var(--surface-2)}
+.pack-row.on{border-color:#b8ccb0;background:var(--green-tint)}
+.pack-check{width:20px;height:20px;border-radius:6px;border:1.5px solid var(--line-2);background:#fff;display:grid;place-items:center;flex-shrink:0;margin-top:1px;color:#fff;transition:background var(--t-fast),border-color var(--t-fast)}
+.pack-row.on .pack-check{background:var(--green);border-color:var(--green)}
+.pack-row-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.pack-row-body b{font-size:13.5px;font-weight:600;color:var(--ink)}
+.pack-row-body small{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.pack-summary{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:11px 14px;margin-bottom:12px;display:flex;flex-direction:column;gap:2px}
+.pack-summary b{font-size:13.5px;color:var(--ink);font-variant-numeric:tabular-nums}
+.pack-summary small{font-size:12px;color:var(--muted)}
+
+/* ---------- Ajustes: temporizador ---------- */
+.set-pomo{margin-top:14px;max-width:420px}
+.set-pomo input{max-width:140px}
+
+/* ---------- Móvil ---------- */
+@media(max-width:760px){
+  .inbox-card{padding:15px 14px;margin:0 0 22px}
+  .inbox-head{flex-wrap:wrap;gap:10px}
+  .inbox-head-actions{width:100%}
+  .inbox-copy{width:100%;justify-content:center}
+  .inbox-input-row{flex-direction:column;align-items:stretch}
+  .inbox-state-btn{margin-left:0}
+  .filerow{flex-wrap:wrap}
+  .role-pick{order:3;flex:1 1 auto;min-height:36px}
+  .file-actions{order:4}
+  .pack-list{max-height:200px}
+}

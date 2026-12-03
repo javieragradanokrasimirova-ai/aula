@@ -1,19 +1,22 @@
 // Portada: horario, próxima entrega, resumen, tus asignaturas y la lista de clases con buscador y filtros.
-import {ArrowUpRight,BookOpen,CalendarDays,ChevronDown,Download,FileAudio,FileText,Folder,FolderOpen,HardDrive,Image as ImageIcon,Loader2,Lock,Plus,Search,Settings2,X} from 'lucide-react';
+import {ArrowUpRight,BookOpen,CalendarDays,ChevronDown,Download,FileAudio,FileText,Folder,FolderOpen,HardDrive,Image as ImageIcon,Loader2,Lock,Package,Plus,Search,Settings2,X} from 'lucide-react';
 import {memo,useCallback,useRef} from 'react';
 import {usePlan} from './plan';
 import Schedule from './schedule';
+import InboxCard from './inbox';
 import {due,type CalEvent} from './ics';
-import {bytes,kindOf,plural,type Item,type Lesson} from './types';
+import {bytes,kindOf,plural,type InboxKind,type InboxNote,type Item,type Lesson} from './types';
 import {dateLabel} from './lesson-bits';
 import type {Subject} from './settings';
 import type {Upload as UploadJob} from './uploads';
 
 type Setter<T>=React.Dispatch<React.SetStateAction<T>>;
 type Props={lessons:Lesson[];files:Item[];total:number;subjects:Subject[];listed:Lesson[];byLesson:Map<string,Item[]>;uploads:UploadJob[];loading:boolean;nextTodo?:CalEvent;pendingTodos:number;
+  inbox:InboxNote[];onSaveInbox:(b:{subject:string;kind:InboxKind;text:string;confirmed:boolean})=>Promise<void>;onMarkInbox:(id:string,patch:{confirmed?:boolean;done?:boolean})=>Promise<void>;onDeleteInbox:(id:string)=>Promise<void>;
+  onOpenPack:(subject:string,title:string)=>void;toast:(t:string)=>void;
   filter:string;setFilter:Setter<string>;search:string;setSearch:Setter<string>;sort:string;setSort:Setter<string>;type:string;setType:Setter<string>;
   setForm:(f:{edit?:Lesson})=>void;openCalendar:()=>void;openSettings:()=>void;openLesson:(id:string)=>void;exportAll:()=>void};
-export default function Home({lessons,files,total,subjects,listed,byLesson,uploads,loading,nextTodo,pendingTodos,filter,setFilter,search,setSearch,sort,setSort,type,setType,setForm,openCalendar,openSettings,openLesson,exportAll}:Props){
+export default function Home({lessons,files,total,subjects,listed,byLesson,uploads,loading,nextTodo,pendingTodos,inbox,onSaveInbox,onMarkInbox,onDeleteInbox,onOpenPack,toast,filter,setFilter,search,setSearch,sort,setSort,type,setType,setForm,openCalendar,openSettings,openLesson,exportAll}:Props){
   const plan=usePlan(),colorOf=plan.color;
   // Siempre la misma función para abrir una clase: así las filas memorizadas no se repintan por ella.
   const open=useRef(openLesson);open.current=openLesson;
@@ -28,6 +31,7 @@ export default function Home({lessons,files,total,subjects,listed,byLesson,uploa
       <span className="next-due-icon"><CalendarDays size={19}/></span>
       <span className="next-due-text"><small>Próxima entrega{pendingTodos>1?` · ${pendingTodos} pendientes`:''}</small><b>{nextTodo.title}</b></span>
       <span className={'due '+d.level}>{d.text}</span><ArrowUpRight className="next-due-arrow" size={16}/></button>})()}
+    <InboxCard notes={inbox} filter={filter} onSave={onSaveInbox} onMark={onMarkInbox} onDelete={onDeleteInbox} toast={toast}/>
     <section className="overview">
       <div><span className="overview-icon"><FolderOpen size={21}/></span><div><b>{lessons.length}</b><span>{lessons.length===1?'Clase guardada':'Clases guardadas'}</span></div></div>
       <div><span className="overview-icon lavender"><FileText size={21}/></span><div><b>{files.length}</b><span>{files.length===1?'Archivo en tu espacio':'Archivos en tu espacio'}</span></div></div>
@@ -39,7 +43,10 @@ export default function Home({lessons,files,total,subjects,listed,byLesson,uploa
         <span className="subject-icon"><Folder size={21}/></span><ArrowUpRight className="card-arrow" size={16}/><h3>{name}</h3><div>{short}<span>·</span>{plural(n,'clase','clases')}</div></button>})}</section>
     :<button className="feed-bar connect subjects-empty" onClick={openSettings}><span className="feed-icon"><Settings2 size={16}/></span><div><b>Añade tus asignaturas</b><small>En Ajustes eliges sus nombres, colores y tu horario.</small></div><ArrowUpRight size={17}/></button>}
     <div className="section-heading recent"><h2>{filter?'Clases de '+plan.short(filter):'Todas las clases'} <span>{listed.length}</span></h2>
-      <label className="sort"><select aria-label="Orden de las clases" value={sort} onChange={e=>setSort(e.target.value)}><option value="new">Más recientes primero</option><option value="old">Más antiguas primero</option></select><ChevronDown size={14}/></label></div>
+      <div className="recent-actions">
+        {filter&&listed.length>0&&<button type="button" className="pack-btn" onClick={()=>onOpenPack(filter,`Paquete ${plan.short(filter)}`)}><Package size={14}/>Paquete de estudio</button>}
+        <label className="sort"><select aria-label="Orden de las clases" value={sort} onChange={e=>setSort(e.target.value)}><option value="new">Más recientes primero</option><option value="old">Más antiguas primero</option></select><ChevronDown size={14}/></label>
+      </div></div>
     <div className="filters">
       <label className="search"><Search size={18}/><input placeholder="Buscar por tema, fecha o archivo…" value={search} onChange={e=>setSearch(e.target.value)} onKeyDown={e=>e.key==='Escape'&&setSearch('')}/>{search&&<button aria-label="Limpiar búsqueda" onClick={()=>setSearch('')}><X size={15}/></button>}</label>
       <div className="pills" role="group" aria-label="Tipo de archivo">{[['all','Todo'],['audio','Audios'],['image','Fotos'],['doc','Documentos']].map(([id,label])=><button key={id} className={type===id?'active':''} aria-pressed={type===id} onClick={()=>setType(id)}>{label}</button>)}</div>

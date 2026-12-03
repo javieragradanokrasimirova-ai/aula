@@ -1,15 +1,15 @@
 // Una clase abierta: datos, herramientas (editar, descargar ZIP, eliminar), zona para soltar archivos y su lista.
 import {useRef,useState} from 'react';
-import {ChevronLeft,Download,Loader2,Pencil,Plus,Trash2,Upload} from 'lucide-react';
+import {ChevronLeft,Download,Loader2,Pencil,Plus,Timer,Trash2,Upload} from 'lucide-react';
 import {usePlan} from './plan';
-import {bytes,fileURL,kindOf,viewableImage,type Item,type Lesson} from './types';
+import {bytes,FILE_ROLES,fileURL,kindOf,pomodoroURL,viewableImage,type FileRole,type Item,type Lesson} from './types';
 import {UploadRow,type Zip} from './dock';
 import {Kind,dateLabel,kindLabel} from './lesson-bits';
 import type {Upload as UploadJob} from './uploads';
 
-type Props={active:Lesson;activeFiles:Item[];activeUploads:UploadJob[];zip:Zip|null;backToList:()=>void;setForm:(f:{edit?:Lesson})=>void;downloadClass:()=>void;removeLesson:()=>void;
-  addFiles:(list:File[])=>void;cancel:(key:string)=>void;retry:(key:string)=>void;openViewer:(items:Item[],start:number)=>void;rename:(f:Item)=>void;removeFile:(f:Item)=>void};
-export default function LessonDetail({active,activeFiles,activeUploads,zip,backToList,setForm,downloadClass,removeLesson,addFiles,cancel,retry,openViewer,rename,removeFile}:Props){
+type Props={active:Lesson;activeFiles:Item[];activeUploads:UploadJob[];zip:Zip|null;pomodoroMinutes:number;backToList:()=>void;setForm:(f:{edit?:Lesson})=>void;downloadClass:()=>void;removeLesson:()=>void;
+  addFiles:(list:File[])=>void;cancel:(key:string)=>void;retry:(key:string)=>void;openViewer:(items:Item[],start:number)=>void;rename:(f:Item)=>void;onTagFile:(f:Item,role:FileRole)=>void;removeFile:(f:Item)=>void};
+export default function LessonDetail({active,activeFiles,activeUploads,zip,pomodoroMinutes,backToList,setForm,downloadClass,removeLesson,addFiles,cancel,retry,openViewer,rename,onTagFile,removeFile}:Props){
   const plan=usePlan(),colorOf=plan.color;
   const input=useRef<HTMLInputElement>(null),[drag,setDrag]=useState(false);
   return <>
@@ -20,6 +20,7 @@ export default function LessonDetail({active,activeFiles,activeUploads,zip,backT
     </div>
     <div className="detail-tools">
       <button onClick={()=>setForm({edit:active})}><Pencil size={15}/>Editar clase / mover</button>
+      <a className="tool-link" href={pomodoroURL(`${plan.short(active.subject)} · ${active.title}`,pomodoroMinutes)} target="_blank" rel="noopener noreferrer"><Timer size={15}/>Abrir temporizador</a>
       <button disabled={!activeFiles.length||(zip?.lesson===active.id&&(zip.status==='preparing'||zip.status==='running'))} onClick={downloadClass}>{zip?.lesson===active.id&&(zip.status==='preparing'||zip.status==='running')?<Loader2 className="spin" size={15}/>:<Download size={15}/>}Descargar clase (.zip)</button>
       <button className="danger" onClick={removeLesson}><Trash2 size={15}/>Eliminar clase</button>
     </div>
@@ -37,6 +38,9 @@ export default function LessonDetail({active,activeFiles,activeUploads,zip,backT
         return <div className="filerow" key={f.id} style={{'--i':Math.min(i+activeUploads.length,12)} as React.CSSProperties}>
           <button className={'fileicon '+k} onClick={open} aria-label={'Abrir '+f.name}><Kind f={f}/></button>
           <button className="filename" onClick={open}><b>{f.name}</b><small>{bytes(f.size)} · {kindLabel[k]}</small></button>
+          <select className={'role-pick'+(f.role?' r-'+f.role:'')} aria-label={'Etiqueta de '+f.name} value={f.role??''} onChange={e=>onTagFile(f,e.target.value as FileRole)}>
+            {FILE_ROLES.map(r=><option key={r.id||'none'} value={r.id}>{r.label}</option>)}
+          </select>
           <div className="file-actions">
             <button className="iconbtn" title="Renombrar" aria-label={'Renombrar '+f.name} onClick={()=>rename(f)}><Pencil size={16}/></button>
             <a className="iconbtn" title="Descargar original" aria-label={'Descargar '+f.name} href={fileURL(f,true)}><Download size={17}/></a>

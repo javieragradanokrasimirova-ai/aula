@@ -4,7 +4,7 @@
 import {createContext,useContext} from 'react';
 import * as D from './doc';
 import type {AulaDoc} from './doc';
-import type {Item} from './types';
+import type {FileRole,InboxKind,InboxNote,Item} from './types';
 import type {Settings} from './settings';
 import type {CalEvent,Kind} from './ics';
 import {fetchMoodle} from './moodle';
@@ -28,7 +28,8 @@ export interface Adapter{
 
 // Lo que la interfaz puede pedir al almacén (y lo que recibe). Los datos se vuelven a validar en doc.ts.
 type LessonFields={subject:string;title:string;date:string;topic:string;notes:string};
-export type ArchiveAction={action:'save';id?:string}&LessonFields|{action:'renameFile';id:string;name:string}|{action:'deleteFile';id:string}|{action:'deleteLesson';id:string};
+export type ArchiveAction={action:'save';id?:string}&LessonFields|{action:'renameFile';id:string;name:string}|{action:'tagFile';id:string;role:FileRole}|{action:'deleteFile';id:string}|{action:'deleteLesson';id:string};
+export type InboxAction={action:'save';id?:string;subject:string;kind:InboxKind;text:string;confirmed:boolean}|{action:'mark';id:string;confirmed?:boolean;done?:boolean}|{action:'delete';id:string};
 export type EventFields={title:string;description:string;start:string;allDay:boolean;kind:Kind;subject:string;priority:number};
 export type CalendarAction={action:'import';ics:string}|{action:'link';url:string}|{action:'sync'}|{action:'unlink'}|{action:'save';id?:string}&EventFields
   |{action:'mark';id:string;priority?:number;done?:boolean}|{action:'delete';id:string};
@@ -48,7 +49,7 @@ export class Store{
     const run=this.chain.then(async()=>{const latest=(await this.adapter.read())??this.doc;const r=fn(latest);await this.adapter.write(r.doc);this.doc=r.doc;return r});
     this.chain=run.catch(()=>{});return run;
   }
-  get data(){return {lessons:this.doc.lessons,files:this.doc.files}}
+  get data(){return {lessons:this.doc.lessons,files:this.doc.files,inbox:this.doc.inbox}}
 
   // ---------- Clases y archivos (antes /api/archive) ----------
   async archive(b:ArchiveAction&{action:'save'}):Promise<{id:string}>;
@@ -57,8 +58,19 @@ export class Store{
     switch(b.action){
       case 'save':return {id:(await this.mutate(d=>D.saveLesson(d,b))).id};
       case 'renameFile':{const name=String(b.name??'');await this.mutate(d=>({doc:D.renameFile(d,b.id,name)}));await this.adapter.rename?.(b.id,name.trim()).catch(()=>{});return {ok:true}}
+      case 'tagFile':await this.mutate(d=>({doc:D.tagFile(d,b.id,b.role)}));return {ok:true};
       case 'deleteFile':{const {item}=await this.mutate(d=>D.deleteFile(d,b.id));await this.adapter.remove(item.id).catch(()=>{});return {ok:true}}
       case 'deleteLesson':{const {removed}=await this.mutate(d=>D.deleteLesson(d,b.id));await Promise.all(removed.map(f=>this.adapter.remove(f.id).catch(()=>{})));return {ok:true}}
+    }
+    throw new D.UserError('Operación no válida.');
+  }
+
+  // ---------- Bandeja rápida de clase ----------
+  async inbox(b:InboxAction):Promise<InboxNote[]>{
+    switch(b.action){
+      case 'save':await this.mutate(d=>D.saveInboxNote(d,b));return this.doc.inbox;
+      case 'mark':await this.mutate(d=>({doc:D.markInboxNote(d,b)}));return this.doc.inbox;
+      case 'delete':await this.mutate(d=>({doc:D.deleteInboxNote(d,b.id)}));return this.doc.inbox;
     }
     throw new D.UserError('Operación no válida.');
   }

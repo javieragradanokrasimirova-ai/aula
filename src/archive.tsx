@@ -7,7 +7,8 @@ import ImportView from './import-view';
 import Sidebar from './sidebar';
 import {entryBlob,type ImportPlan} from './import';
 import {saveLesson as newLesson} from './doc';
-import {kindOf,plural,type Item,type Lesson} from './types';
+import {kindOf,plural,type FileRole,type InboxKind,type InboxNote,type Item,type Lesson} from './types';
+import StudyPackModal from './study-pack';
 import {DEFAULT_SETTINGS,makePlan,norm,type Settings} from './settings';
 import {PlanContext} from './plan';
 import SettingsView from './settings-view';
@@ -27,7 +28,7 @@ import {AssistantBar,AssistantFab,AssistantPanel,useAssistant} from './assistant
 import type {Mood} from './dino';
 import type {ZipProgress} from './zip';
 
-export default function Archive({initial,settings:initialSettings,onSignOut,startImport}:{initial?:{lessons:Lesson[];files:Item[]};settings?:Settings;onSignOut:()=>void;startImport?:boolean}){
+export default function Archive({initial,settings:initialSettings,onSignOut,startImport}:{initial?:{lessons:Lesson[];files:Item[];inbox?:InboxNote[]};settings?:Settings;onSignOut:()=>void;startImport?:boolean}){
   const store=useStore();
   // Con Drive, lo borrado va a la papelera de Drive; en el modo demo se borra del todo.
   const trashNote=(many:boolean)=>store.adapter.kind==='drive'?`${many?'Los archivos van':'El archivo va'} a la papelera de tu Google Drive: puedes recuperarlos allí durante 30 días.`:'En el modo demo no se puede deshacer.';
@@ -35,14 +36,14 @@ export default function Archive({initial,settings:initialSettings,onSignOut,star
   // Tus ajustes (asignaturas, horario…) y lo que se calcula con ellos, para toda la web.
   const [settings,setSettings]=useState<Settings>(initialSettings??DEFAULT_SETTINGS);
   const plan=useMemo(()=>makePlan(settings),[settings]),subjects=plan.archiveSubjects;
-  const [lessons,setLessons]=useState<Lesson[]>(initial?.lessons??[]),[files,setFiles]=useState<Item[]>(initial?.files??[]),[loading,setLoading]=useState(!initial);
+  const [lessons,setLessons]=useState<Lesson[]>(initial?.lessons??[]),[files,setFiles]=useState<Item[]>(initial?.files??[]),[inbox,setInbox]=useState<InboxNote[]>(initial?.inbox??[]),[loading,setLoading]=useState(!initial);
   const [error,setError]=useState(''),[filter,setFilter]=useState(''),[search,setSearch]=useState(''),[sort,setSort]=useState('new'),[type,setType]=useState('all');
   const [form,setForm]=useState<{edit?:Lesson}|null>(null),[ask,setAsk]=useState<Ask|null>(null);
-  const [notice,setNotice]=useState<{text:string;id:number}|null>(null),[zip,setZip]=useState<Zip|null>(null);
+  const [notice,setNotice]=useState<{text:string;id:number}|null>(null),[zip,setZip]=useState<Zip|null>(null),[pack,setPack]=useState<{subject:string;title:string}|null>(null);
   // Tras cada cambio, la pantalla toma las clases y los archivos de lo guardado (store.doc): así enseña
   // exactamente lo que hay en aula.json, recortes incluidos, y lo que llegue de otro dispositivo.
-  const synced=()=>{setLessons(store.doc.lessons);setFiles(store.doc.files)};
-  const {uploads,busy,add,cancel,retry,clear}=useUploads(useCallback(()=>{setLessons(store.doc.lessons);setFiles(store.doc.files)},[store]));
+  const synced=()=>{setLessons(store.doc.lessons);setFiles(store.doc.files);setInbox(store.doc.inbox)};
+  const {uploads,busy,add,cancel,retry,clear}=useUploads(useCallback(()=>{setLessons(store.doc.lessons);setFiles(store.doc.files);setInbox(store.doc.inbox)},[store]));
   const toast=(text:string)=>setNotice({text,id:Date.now()});
   // Calendario: sección propia (#calendario) con los datos cargados desde el principio para la portada.
   const cal=useCalendar();
@@ -50,7 +51,7 @@ export default function Archive({initial,settings:initialSettings,onSignOut,star
   const [dinoMood,setDinoMood]=useState<Mood>('idle'),doneCount=uploads.filter(u=>u.status==='done').length,lastDone=useRef(0);
   useEffect(()=>{if(doneCount>lastDone.current){setDinoMood('happy');const t=setTimeout(()=>setDinoMood('idle'),2500);lastDone.current=doneCount;return()=>clearTimeout(t)}lastDone.current=doneCount},[doneCount]);
 
-  async function refresh(){try{const d=await store.load();setLessons(d.lessons);setFiles(d.files);setSettings(d.settings);setError('')}catch(e){setError((e as Error).message)}finally{setLoading(false)}}
+  async function refresh(){try{const d=await store.load();setLessons(d.lessons);setFiles(d.files);setInbox(d.inbox);setSettings(d.settings);setError('')}catch(e){setError((e as Error).message)}finally{setLoading(false)}}
   useEffect(()=>{if(!initial)refresh()},[]);
   useEffect(()=>{if(!notice)return;const t=setTimeout(()=>setNotice(null),3800);return()=>clearTimeout(t)},[notice]);
 
@@ -101,6 +102,11 @@ export default function Archive({initial,settings:initialSettings,onSignOut,star
       cancel(undefined,id);await store.archive({action:'deleteLesson',id});synced();backToList();toast('Clase eliminada.')}})}
   function removeFile(f:Item){setAsk({title:'¿Eliminar este archivo?',text:`Se borrará «${f.name}». ${trashNote(false)}`,confirm:'Eliminar',danger:true,run:async()=>{await store.archive({action:'deleteFile',id:f.id});synced();toast('Archivo eliminado.')}})}
   function rename(f:Item){setAsk({title:'Renombrar archivo',confirm:'Guardar nombre',input:f.name,run:async name=>{name=name.trim();if(!name||name===f.name)return;await store.archive({action:'renameFile',id:f.id,name});synced()}})}
+  async function tagFile(f:Item,role:FileRole){try{await store.archive({action:'tagFile',id:f.id,role});synced();toast(role?'Etiqueta guardada.':'Etiqueta quitada.')}catch(e){setError((e as Error).message)}}
+  async function saveInbox(b:{subject:string;kind:InboxKind;text:string;confirmed:boolean}){setInbox(await store.inbox({action:'save',...b}));toast('Apunte guardado.')}
+  async function markInbox(id:string,patch:{confirmed?:boolean;done?:boolean}){setInbox(await store.inbox({action:'mark',id,...patch}))}
+  async function deleteInbox(id:string){setInbox(await store.inbox({action:'delete',id}));toast('Nota eliminada.')}
+  const pomodoroMinutes=settings.pomodoroMinutes??35;
   // Un ZIP con su tarjeta de progreso (que se refresca como mucho cada 120 ms). Solo uno a la vez.
   // lesson: la clase que se descarga ('*' si son varias); hide: la tarjeta se quita sola al acabar.
   async function runZip(lesson:string,title:string,size:number,run:(mod:typeof import('./zip'),onProgress:(p:ZipProgress)=>void)=>Promise<void>,hide=false){
@@ -142,12 +148,13 @@ export default function Archive({initial,settings:initialSettings,onSignOut,star
       <div className="content">
         {error&&<div className="error" role="alert"><AlertCircle size={18}/><span>{error}</span><button onClick={()=>{setError('');refresh()}}>Reintentar</button></div>}
         <div className="view" key={active?.id??(inCalendar?'calendar':inSettings?'settings':'list')} data-dir={dir}>
-        {active?<LessonDetail active={active} activeFiles={activeFiles} activeUploads={activeUploads} zip={zip} backToList={backToList} setForm={setForm} downloadClass={downloadClass} removeLesson={removeLesson}
-          addFiles={addFiles} cancel={k=>cancel(k)} retry={retry} openViewer={openViewer} rename={rename} removeFile={removeFile}/>
-        :inCalendar?<CalendarView cal={cal} toast={toast} onDone={celebrate}/>
+        {active?<LessonDetail active={active} activeFiles={activeFiles} activeUploads={activeUploads} zip={zip} pomodoroMinutes={pomodoroMinutes} backToList={backToList} setForm={setForm} downloadClass={downloadClass} removeLesson={removeLesson}
+          addFiles={addFiles} cancel={k=>cancel(k)} retry={retry} openViewer={openViewer} rename={rename} onTagFile={tagFile} removeFile={removeFile}/>
+        :inCalendar?<CalendarView cal={cal} lessons={lessons} pomodoroMinutes={pomodoroMinutes} onOpenPack={(subject,title)=>setPack({subject,title})} toast={toast} onDone={celebrate}/>
         :inSettings?<SettingsView settings={settings} lessons={lessons} events={cal.events} onImport={onImport} onSignOut={onSignOut} onSaved={s=>{setSettings(s);cal.reload();toast('Ajustes guardados.')}}
           onMoved={(from,to)=>{const n=lessons.filter(l=>l.subject===from).length;synced();toast(`${plural(n,'clase movida','clases movidas')} a ${plan.short(to)}.`)}}/>
         :<Home lessons={lessons} files={files} total={total} subjects={subjects} listed={listed} byLesson={byLesson} uploads={uploads} loading={loading} nextTodo={nextTodo} pendingTodos={pendingTodos}
+          inbox={inbox} onSaveInbox={saveInbox} onMarkInbox={markInbox} onDeleteInbox={deleteInbox} onOpenPack={(subject,title)=>setPack({subject,title})} toast={toast}
           filter={filter} setFilter={setFilter} search={search} setSearch={setSearch} sort={sort} setSort={setSort} type={type} setType={setType}
           setForm={setForm} openCalendar={openCalendar} openSettings={openSettings} openLesson={openLesson} exportAll={exportAll}/>}
         </div>
@@ -163,5 +170,6 @@ export default function Archive({initial,settings:initialSettings,onSignOut,star
     {ask&&<AskDialog ask={ask} onClose={()=>setAsk(null)} onError={setError}/>}
     {viewer&&<Viewer items={viewer.items} start={viewer.start} onClose={closeViewer}/>}
     {importing&&<ImportView onClose={()=>setImporting(false)} onImport={runImport}/>}
+    {pack&&<StudyPackModal subject={pack.subject} title={pack.title} lessons={lessons} files={files} onClose={()=>setPack(null)} onDownload={downloadFound}/>}
   </div></PlanContext.Provider>;
 }

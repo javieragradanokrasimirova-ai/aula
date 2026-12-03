@@ -1,5 +1,23 @@
+export type FileRole=''|'enunciado'|'pizarra'|'apuntes'|'correccion'|'solucion';
+export const FILE_ROLES:{id:FileRole;label:string}[]=[
+  {id:'',label:'Sin etiqueta'},
+  {id:'enunciado',label:'Enunciado'},
+  {id:'pizarra',label:'Pizarra'},
+  {id:'apuntes',label:'Apuntes'},
+  {id:'correccion',label:'Corrección'},
+  {id:'solucion',label:'Solución'},
+];
+export type InboxKind='duda'|'fecha'|'aviso';
+export type InboxNote={id:string;subject:string;kind:InboxKind;text:string;confirmed:0|1;done:0|1;createdAt:string};
+
 export type Lesson={id:string;subject:string;title:string;date:string;topic:string;notes:string};
-export type Item={id:string;lesson:string;name:string;type:string;size:number};
+export type Item={id:string;lesson:string;name:string;type:string;size:number;role?:FileRole};
+
+export const pomodoroURL=(label:string,minutes=35)=>{
+  const w=Math.max(5,Math.min(180,Math.round(minutes)||35));
+  const clean=label.replace(/\s+/g,' ').trim().slice(0,60);
+  return `https://javieragradanokrasimirova-ai.github.io/pomodoro-infusion/?work=${w}&autostart=1&label=${encodeURIComponent(clean)}`;
+};
 
 export const bytes=(n:number)=>!n?'0 MB':n>=1e9?(n/1e9).toFixed(2)+' GB':n>=1e6?(n/1e6).toFixed(1)+' MB':Math.max(1,Math.round(n/1000))+' KB';
 export const plural=(n:number,one:string,many:string)=>`${n} ${n===1?one:many}`;

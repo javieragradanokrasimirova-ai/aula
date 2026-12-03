@@ -1,6 +1,6 @@
 // Vista del calendario: el mes, lo de cada día, las tareas pendientes y conectar Moodle.
 import {useMemo,useState} from 'react';
-import {AlertCircle,ArrowUpRight,Check,ChevronDown,ChevronLeft,ChevronRight,Link2,Loader2,Pencil,Plus,RotateCw,Settings2,Trash2,Unlink,Upload,X,Zap} from 'lucide-react';
+import {AlertCircle,ArrowUpRight,Check,ChevronDown,ChevronLeft,ChevronRight,Link2,Loader2,Package,Pencil,Plus,RotateCw,Settings2,Timer,Trash2,Unlink,Upload,X,Zap} from 'lucide-react';
 import {MOODLE_PROXY} from './moodle';
 import {Modal} from './modal';
 import {usePlan} from './plan';
@@ -8,6 +8,7 @@ import type {CalendarAction,CalendarResult} from './store';
 import {readPref,writePref} from './prefs';
 import {keyOf,dayOf,fromKey,timeOf,isTodo,due,type CalEvent,type Kind} from './ics';
 import type {Calendar,Feed} from './calendar-data';
+import {pomodoroURL,type Lesson} from './types';
 
 // ---------- Fechas ----------
 const WEEKDAYS=['L','M','X','J','V','S','D'];
@@ -19,9 +20,10 @@ const KIND:Record<Kind,string>={task:'Entrega',exam:'Examen',event:'Evento',holi
 const sinceText=(iso:string|null)=>{if(!iso)return 'aún no';const m=Math.round((Date.now()-Date.parse(iso))/6e4);return m<1?'ahora mismo':m<60?`hace ${m} min`:m<1440?`hace ${Math.round(m/60)} h`:`hace ${Math.round(m/1440)} días`};
 
 // ---------- Vista ----------
-export default function CalendarView({cal,toast,onDone}:{cal:Calendar;toast:(t:string)=>void;onDone?:()=>void}){
+export default function CalendarView({cal,lessons,pomodoroMinutes,onOpenPack,toast,onDone}:{cal:Calendar;lessons:Lesson[];pomodoroMinutes:number;onOpenPack:(subject:string,title:string)=>void;toast:(t:string)=>void;onDone?:()=>void}){
   const {events,feed,loaded,syncing,syncError,sync,run,mark}=cal;
   const plan=usePlan(),tint=(s:string)=>plan.color(s)??'#e9ece5';
+  const lessonCountBySubject=useMemo(()=>{const m=new Map<string,number>();for(const l of lessons)m.set(l.subject,(m.get(l.subject)??0)+1);return m},[lessons]);
   const today=keyOf(new Date());
   const [month,setMonth]=useState(()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),1)});
   const [selected,setSelected]=useState(today);
@@ -68,6 +70,8 @@ export default function CalendarView({cal,toast,onDone}:{cal:Calendar;toast:(t:s
         {e.description?<p className="todo-desc">{e.description}</p>:<p className="todo-desc empty">Sin descripción.</p>}
         <div className="todo-actions">
           <button onClick={()=>pickDay(dayOf(e))}>Ver en el calendario</button>
+          {e.subject&&(lessonCountBySubject.get(e.subject)??0)>0&&<button type="button" onClick={()=>onOpenPack(e.subject,e.title)}><Package size={14}/>Paquete de estudio ({lessonCountBySubject.get(e.subject)})</button>}
+          {isTodo(e)&&<a className="todo-link" href={pomodoroURL((e.subject?plan.short(e.subject)+' · ':'')+e.title,pomodoroMinutes)} target="_blank" rel="noopener noreferrer"><Timer size={14}/>Abrir temporizador</a>}
           {e.uid?<span className="from">De Moodle</span>:<><button onClick={()=>setForm({edit:e})}><Pencil size={14}/>Editar</button><button className="danger" onClick={()=>remove(e)}><Trash2 size={14}/>Eliminar</button></>}
         </div>
       </div>}

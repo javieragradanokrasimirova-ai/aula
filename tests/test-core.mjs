@@ -98,4 +98,49 @@ const P2=S.makePlan(S.validate({version:1,course:'',days:5,periods:[],week:[],su
 assert.deepEqual(A.parse('examen de multimedia',new Date(2026,10,4),{plan:P2}).subjects,['PMDM']);
 assert.deepEqual(A.parse('clases de servicios',new Date(2026,10,4),{plan:P2}).subjects,['PSP']);
 assert.deepEqual(A.parse('clases de programacion',new Date(2026,10,4),{plan:P2}).subjects,[]);
-console.log('PASS núcleo: documento (clases, archivos, calendario, ajustes), almacén en fila, subidas y borrados, importación del ZIP');
+
+// ---------- Etiquetas de archivos, bandeja rápida y temporizador ----------
+const T=await import('../.test-runtime/types.mjs');
+let doc2=D.emptyDoc(S.DEFAULT_SETTINGS);
+const l3=D.saveLesson(doc2,{title:'Python POO',subject:'OPTA',date:'2026-12-03'});doc2=l3.doc;
+doc2=D.addFile(doc2,{id:'fx1',lesson:l3.id,name:'ejercicios.pdf',type:'application/pdf',size:100});
+doc2=D.tagFile(doc2,'fx1','enunciado');assert.equal(doc2.files[0].role,'enunciado');
+doc2=D.tagFile(doc2,'fx1','solucion');assert.equal(doc2.files[0].role,'solucion');
+doc2=D.tagFile(doc2,'fx1','');assert.equal('role' in doc2.files[0],false);
+assert.throws(()=>D.tagFile(doc2,'no-existe','enunciado'),/Archivo no encontrado/);
+const normRoles=D.normalizeDoc({lessons:[{id:l3.id,subject:'OPTA',title:'X',date:'2026-12-03'}],files:[{id:'a',lesson:l3.id,name:'a.pdf',role:'pizarra'},{id:'b',lesson:l3.id,name:'b.pdf',role:'inventada'}]});
+assert.equal(normRoles.files.find(f=>f.id==='a').role,'pizarra');
+assert.equal(normRoles.files.find(f=>f.id==='b').role,undefined);
+
+const inb=D.saveInboxNote(doc2,{subject:'OPTA',kind:'fecha',text:'Examen Python 09/12',confirmed:false});doc2=inb.doc;
+assert.equal(doc2.inbox.length,1);assert.equal(doc2.inbox[0].confirmed,0);assert.equal(doc2.inbox[0].done,0);
+doc2=D.markInboxNote(doc2,{id:inb.id,confirmed:true,done:true});
+assert.equal(doc2.inbox[0].confirmed,1);assert.equal(doc2.inbox[0].done,1);
+doc2=D.deleteInboxNote(doc2,inb.id);assert.equal(doc2.inbox.length,0);
+assert.throws(()=>D.saveInboxNote(doc2,{subject:'',kind:'duda',text:'   ',confirmed:false}),/Escribe una nota/);
+const normInb=D.normalizeDoc({inbox:[{id:'n1',subject:'PSP',kind:'duda',text:'Preguntar join',confirmed:1},{id:'bad',text:'   '},{id:'n2',kind:'raro',text:'Aviso suelto'}]});
+assert.deepEqual(normInb.inbox.map(n=>[n.id,n.kind,n.confirmed]),[['n1','duda',1],['n2','aviso',0]]);
+
+await st.archive({action:'save',title:'Clase test',subject:'PSP',date:'2026-12-03'});
+const lid=saved.lessons.find(l=>l.title==='Clase test').id;
+const upItem=await st.upload(file,lid,'text/plain',{signal:new AbortController().signal,onProgress(){}});
+await st.archive({action:'tagFile',id:upItem.id,role:'solucion'});
+assert.equal(saved.files.find(f=>f.id===upItem.id).role,'solucion');
+const listInb=await st.inbox({action:'save',subject:'PSP',kind:'duda',text:'Revisar synchronized',confirmed:false});
+assert.equal(listInb.length,1);
+await st.inbox({action:'mark',id:listInb[0].id,confirmed:true});
+assert.equal(saved.inbox[0].confirmed,1);
+await st.inbox({action:'delete',id:listInb[0].id});
+assert.equal(saved.inbox.length,0);
+
+const vPomoOk=S.validate({...S.DEFAULT_SETTINGS,pomodoroMinutes:40});
+assert.equal(vPomoOk.settings.pomodoroMinutes,40);
+const vPomoBadLow=S.validate({...S.DEFAULT_SETTINGS,pomodoroMinutes:2});
+assert.ok('error' in vPomoBadLow);
+const vPomoBadHigh=S.validate({...S.DEFAULT_SETTINGS,pomodoroMinutes:240});
+assert.ok('error' in vPomoBadHigh);
+const vPomoEmpty=S.validate({...S.DEFAULT_SETTINGS});
+assert.equal(vPomoEmpty.settings.pomodoroMinutes,undefined);
+assert.ok(T.pomodoroURL('OPTA · Python POO',45).includes('work=45&autostart=1&label='));
+
+console.log('PASS núcleo: documento (clases, archivos, calendario, ajustes, bandeja, etiquetas), almacén en fila, subidas y borrados, importación del ZIP');

@@ -3,17 +3,19 @@
 // funciones puras: reciben el documento y devuelven uno nuevo (o lanzan un error para ti).
 import {EMPTY_SETTINGS,makePlan,parseSettings,validate,type Settings} from './settings';
 import {parseICS,type CalEvent,type Kind} from './ics';
-import type {Item,Lesson} from './types';
+import type {FileRole,InboxKind,InboxNote,Item,Lesson} from './types';
 
 // moodle.url: el enlace de «Exportar calendario» de Moodle, si lo conectaste para que se actualice solo.
-export type AulaDoc={format:'aula';version:1;settings:Settings;lessons:Lesson[];files:Item[];events:CalEvent[];moodle:{importedAt:string|null;url:string|null}};
+export type AulaDoc={format:'aula';version:1;settings:Settings;lessons:Lesson[];files:Item[];events:CalEvent[];inbox:InboxNote[];moodle:{importedAt:string|null;url:string|null}};
 export class UserError extends Error{}
 
 const uuid=()=>crypto.randomUUID();
 const str=(v:unknown,max:number)=>typeof v==='string'?v.slice(0,max):'';
 const KINDS:Kind[]=['task','exam','event','holiday'];
+const ROLES:FileRole[]=['enunciado','pizarra','apuntes','correccion','solucion'];
+const INBOX_KINDS:InboxKind[]=['duda','fecha','aviso'];
 
-export const emptyDoc=(settings:Settings=EMPTY_SETTINGS):AulaDoc=>({format:'aula',version:1,settings,lessons:[],files:[],events:[],moodle:{importedAt:null,url:null}});
+export const emptyDoc=(settings:Settings=EMPTY_SETTINGS):AulaDoc=>({format:'aula',version:1,settings,lessons:[],files:[],events:[],inbox:[],moodle:{importedAt:null,url:null}});
 
 // Lee un aula.json tolerando huecos o datos raros (mejor perder una línea que toda la web).
 export function normalizeDoc(raw:any):AulaDoc{
@@ -22,13 +24,15 @@ export function normalizeDoc(raw:any):AulaDoc{
     .map((l:any)=>({id:l.id,subject:str(l.subject,20),title:str(l.title,200)||'Sin título',date:l.date,topic:str(l.topic,200),notes:str(l.notes,20000)}));
   const ids=new Set(lessons.map(l=>l.id));
   const files:Item[]=(Array.isArray(raw.files)?raw.files:[]).filter((f:any)=>f&&typeof f.id==='string'&&ids.has(f.lesson))
-    .map((f:any)=>({id:f.id,lesson:f.lesson,name:str(f.name,255)||'archivo',type:str(f.type,120)||'application/octet-stream',size:Number(f.size)||0}));
+    .map((f:any)=>{const item:Item={id:f.id,lesson:f.lesson,name:str(f.name,255)||'archivo',type:str(f.type,120)||'application/octet-stream',size:Number(f.size)||0};if(ROLES.includes(f.role))item.role=f.role;return item});
   const events:CalEvent[]=(Array.isArray(raw.events)?raw.events:[]).filter((e:any)=>e&&typeof e.id==='string'&&typeof e.start==='string'&&KINDS.includes(e.kind))
     .map((e:any)=>({id:e.id,uid:typeof e.uid==='string'?e.uid:null,title:str(e.title,300)||'Sin título',description:str(e.description,8000),start:e.start,end:typeof e.end==='string'?e.end:null,
       allDay:e.allDay?1:0,kind:e.kind,subject:str(e.subject,20),priority:[0,1,2].includes(e.priority)?e.priority:1,done:e.done?1:0}));
+  const inbox:InboxNote[]=(Array.isArray(raw.inbox)?raw.inbox:[]).filter((x:any)=>x&&typeof x.id==='string'&&typeof x.text==='string'&&x.text.trim())
+    .map((x:any)=>({id:x.id,subject:str(x.subject,20),kind:INBOX_KINDS.includes(x.kind)?x.kind:'aviso',text:str(x.text.trim(),500),confirmed:x.confirmed?1:0,done:x.done?1:0,createdAt:typeof x.createdAt==='string'&&x.createdAt?x.createdAt:new Date().toISOString()}));
   const settings=raw.settings?parseSettings(JSON.stringify(raw.settings),EMPTY_SETTINGS):EMPTY_SETTINGS;
   let url:string|null=null;try{url=raw.moodle?.url?moodleURL(raw.moodle.url):null}catch{}
-  return {format:'aula',version:1,settings,lessons,files,events,moodle:{importedAt:typeof raw.moodle?.importedAt==='string'?raw.moodle.importedAt:null,url}};
+  return {format:'aula',version:1,settings,lessons,files,events,inbox,moodle:{importedAt:typeof raw.moodle?.importedAt==='string'?raw.moodle.importedAt:null,url}};
 }
 // Comprueba que es el enlace de exportar el calendario de Moodle (y lo devuelve limpio).
 export function moodleURL(v:unknown):string{
@@ -64,6 +68,35 @@ export function renameFile(doc:AulaDoc,id:string,name:string):AulaDoc{
   name=name.trim().slice(0,255);if(!name)throw new UserError('Introduce un nombre.');
   if(!doc.files.some(f=>f.id===id))throw new UserError('Archivo no encontrado.');
   return {...doc,files:doc.files.map(f=>f.id===id?{...f,name}:f)};
+}
+export function tagFile(doc:AulaDoc,id:string,role:FileRole):AulaDoc{
+  if(!doc.files.some(f=>f.id===id))throw new UserError('Archivo no encontrado.');
+  if(role!==''&&!ROLES.includes(role))throw new UserError('Etiqueta no válida.');
+  return {...doc,files:doc.files.map(f=>{if(f.id!==id)return f;if(role)return {...f,role};const {role:_drop,...rest}=f;return rest})};
+}
+
+// ---------- Bandeja rápida ----------
+export function saveInboxNote(doc:AulaDoc,b:any):{doc:AulaDoc;id:string}{
+  const text=str(b.text,500).trim();if(!text)throw new UserError('Escribe una nota.');
+  const kind:InboxKind=INBOX_KINDS.includes(b.kind)?b.kind:'aviso';
+  const subject=str(b.subject,20),confirmed:0|1=b.confirmed?1:0;
+  if(b.id){const old=doc.inbox.find(n=>n.id===b.id);if(!old)throw new UserError('Nota no encontrada.');
+    const updated:InboxNote={...old,subject,kind,text,confirmed};
+    return {doc:{...doc,inbox:doc.inbox.map(n=>n.id===b.id?updated:n)},id:old.id}}
+  const id=uuid(),note:InboxNote={id,subject,kind,text,confirmed,done:0,createdAt:new Date().toISOString()};
+  return {doc:{...doc,inbox:[note,...doc.inbox]},id};
+}
+export function markInboxNote(doc:AulaDoc,b:{id:string;confirmed?:boolean;done?:boolean}):AulaDoc{
+  if(!doc.inbox.some(n=>n.id===b.id))throw new UserError('Nota no encontrada.');
+  const patch:Partial<InboxNote>={};
+  if(typeof b.confirmed==='boolean')patch.confirmed=b.confirmed?1:0;
+  if(typeof b.done==='boolean')patch.done=b.done?1:0;
+  if(!Object.keys(patch).length)throw new UserError('Nada que cambiar.');
+  return {...doc,inbox:doc.inbox.map(n=>n.id===b.id?{...n,...patch}:n)};
+}
+export function deleteInboxNote(doc:AulaDoc,id:string):AulaDoc{
+  if(!doc.inbox.some(n=>n.id===id))throw new UserError('Nota no encontrada.');
+  return {...doc,inbox:doc.inbox.filter(n=>n.id!==id)};
 }
 
 // ---------- Calendario ----------
